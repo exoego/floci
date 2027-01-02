@@ -150,17 +150,18 @@ public class DynamoDbLocalBackend implements DynamoDbBackend {
         }
         Reply served = call.api() != Api.DYNAMODB ? null : switch (action) {
             case "TagResource" -> {
-                tagResource(scope, text(body, "ResourceArn"), tagsFrom(body.path("Tags")));
+                tagResource(scope, taggedResourceArn(scope, body), tagsFrom(body.path("Tags")));
                 yield new Reply(200, objectMapper.createObjectNode(), Map.of());
             }
             case "UntagResource" -> {
+                String resourceArn = taggedResourceArn(scope, body);
                 List<String> keys = new ArrayList<>();
                 body.path("TagKeys").forEach(key -> keys.add(JsonNodes.asText(key)));
-                untagResource(scope, text(body, "ResourceArn"), keys);
+                untagResource(scope, resourceArn, keys);
                 yield new Reply(200, objectMapper.createObjectNode(), Map.of());
             }
             case "ListTagsOfResource" -> {
-                String resourceArn = text(body, "ResourceArn");
+                String resourceArn = taggedResourceArn(scope, body);
                 Map<String, String> found;
                 try {
                     found = listTagsOfResource(scope, resourceArn);
@@ -707,6 +708,12 @@ public class DynamoDbLocalBackend implements DynamoDbBackend {
     public Map<String, String> listTagsOfResource(Scope scope, String resourceArn) {
         return new LinkedHashMap<>(tags.getForAccount(scope.accountId(), existingTableKey(scope, resourceArn))
                 .orElse(Map.of()));
+    }
+
+    private static String taggedResourceArn(Scope scope, JsonNode body) {
+        String resourceArn = text(body, "ResourceArn");
+        DynamoDbTableNames.requireTableCallAccount(resourceArn, scope.accountId());
+        return resourceArn;
     }
 
     // ponytail: no tag limits or tag-key validation; Floci records what callers send.
