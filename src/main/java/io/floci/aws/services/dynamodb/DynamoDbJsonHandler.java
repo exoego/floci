@@ -119,7 +119,7 @@ public class DynamoDbJsonHandler {
         return RequestResources.otherAccountActedIn(regionResolver, operation, request, region, stored, held);
     }
 
-    /** Whether the table {@code arn} names, or the table of the index it names, exists in its account in {@code region}. */
+    /** Whether the account {@code arn} names has its table, or the table of its index, in {@code region}. */
     private boolean holdsTable(String arn, String region) {
         int index = arn.indexOf("/index/");
         return region.equals(AwsArnUtils.parse(arn).region())
