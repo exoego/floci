@@ -83,6 +83,22 @@ class DynamoDbOtherAccountTableEnforcementIntegrationTest {
     }
 
     @Test
+    void anArnOfAnotherPartitionIsReportedBeforeTheAccount() {
+        String arn = tableArn("missing-" + UUID.randomUUID()).replace("arn:aws:", "arn:aws-cn:");
+        User user = userWith(allow("*", ""));
+
+        try (DynamoDbClient caller = user.client()) {
+            DynamoDbException refused = assertThrows(DynamoDbException.class,
+                    () -> caller.putItem(r -> r.tableName(arn).item(item("a"))));
+
+            assertEquals("ValidationException", refused.awsErrorDetails().errorCode());
+            assertEquals("1 validation error detected: Value '" + arn
+                    + "' at 'tableName' failed to satisfy constraint: Invalid AWS partition",
+                    refused.awsErrorDetails().errorMessage());
+        }
+    }
+
+    @Test
     void leadingKeysAreReadByTheKeyOfThatTable() {
         String arn = ownersTable();
         String name = arn.substring(arn.indexOf('/') + 1);

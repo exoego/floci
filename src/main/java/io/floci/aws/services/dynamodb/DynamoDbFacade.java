@@ -50,12 +50,14 @@ public class DynamoDbFacade implements ResourceProvider {
     /**
      * The table a request of {@code caller} names: its own by name, or that of the account in an ARN. Empty where the
      * caller has none. Another account's that does not exist is refused, as DynamoDB refuses it before the caller's
-     * own policies.
+     * own policies, and after a fault of the ARN.
      */
     public Optional<TableDefinition> requestedTable(Scope caller, String tableName) {
         String owner = DynamoDbTableNames.accountNamed(tableName, caller.accountId());
         Optional<TableDefinition> table = tables.findTable(new Scope(owner, caller.region()), tableName);
         if (table.isEmpty() && !owner.equals(caller.accountId())) {
+            DynamoDbTableNames.requireItemCallArn(tableName, caller.region(),
+                    regionResolver.partitionForRegion(caller.region()));
             throw DynamoDbTableNames.callerNotAuthorized();
         }
         return table;
