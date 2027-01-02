@@ -30,9 +30,9 @@ An operation it gives cross-account support acts on the other account's table, i
 the item calls, `Query`, `Scan`, `SearchVectors`, the batch and transaction calls, `DescribeTable`, `UpdateTable`,
 `DeleteTable`, the tag calls and the DynamoDB Streams calls `DescribeStream`, `GetShardIterator` and `GetRecords`.
 With IAM enforcement enabled, the caller's policies and the table's resource-based policy decide it, as for any
-resource of another account. Without it, the call is made. A request naming tables of two accounts is refused, as
-before, with "Invalid request! All tables in the request must be from a single account.", and so is an ARN whose
-account is not 12 digits.
+resource of another account. Without it, the call is made, and a table the other account does not have is refused
+with `AccessDeniedException`, as on AWS. A request naming tables of two accounts is refused, as before, with "Invalid
+request! All tables in the request must be from a single account.", and so is an ARN whose account is not 12 digits.
 
 Every other operation refuses another account's table, as before: `CreateTable` and the Time to Live, backup,
 point-in-time recovery, Contributor Insights and Kinesis streaming destination calls with `AccessDeniedException`

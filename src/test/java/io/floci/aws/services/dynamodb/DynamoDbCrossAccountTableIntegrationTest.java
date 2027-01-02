@@ -19,7 +19,8 @@ import static org.hamcrest.Matchers.notNullValue;
 /**
  * The operations the DynamoDB guide gives cross-account support act on the table another account's ARN names, in that
  * account: "If you only provide the table name parameter instead of a complete ARN, the API operation will be performed
- * on the table in the account to which the requestor belongs." Access is not enforced here, so each is allowed. Every
+ * on the table in the account to which the requestor belongs." Access is not enforced here, so each is allowed on a
+ * table that account has. {@link DynamoDbTableArnIntegrationTest} names tables it does not have. Every
  * operation the generated request resources read in their account is called below by name.
  */
 @QuarkusTest

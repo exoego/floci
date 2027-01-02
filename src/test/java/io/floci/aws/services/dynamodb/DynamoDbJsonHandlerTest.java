@@ -5,6 +5,7 @@ import io.floci.aws.core.common.JacksonConfig;
 import io.floci.aws.core.common.RegionResolver;
 import io.floci.aws.services.dynamodb.backend.DynamoDbOperations.Call;
 import io.floci.aws.services.dynamodb.backend.DynamoDbOperations.Reply;
+import io.floci.aws.services.dynamodb.backend.DynamoDbTableAccess;
 import io.floci.aws.services.iam.CreatedServiceLinkedRoles;
 import org.junit.jupiter.api.Test;
 import org.mockito.InOrder;
@@ -149,7 +150,8 @@ class DynamoDbJsonHandlerTest {
         handlerRecording(new ArrayList<>(), roles, 400).handleCallerRequest("UpdateContributorInsights", request, null);
         DynamoDbJsonHandler throwing = new DynamoDbJsonHandler(call -> {
             throw new AwsException("ResourceNotFoundException", "Requested resource not found", 400);
-        }, new RegionResolver("us-east-1", "000000000000"), roles, mock(DynamoDbCallerAccess.class));
+        }, mock(DynamoDbTableAccess.class), new RegionResolver("us-east-1", "000000000000"), roles,
+                mock(DynamoDbCallerAccess.class));
         assertThrows(AwsException.class, () -> throwing.handleCallerRequest("UpdateContributorInsights", request,
                 null));
 
@@ -237,7 +239,7 @@ class DynamoDbJsonHandlerTest {
         DynamoDbJsonHandler handler = new DynamoDbJsonHandler(call -> {
             calls.add(call);
             return new Reply(200, MAPPER.createObjectNode(), Map.of());
-        }, new RegionResolver("us-east-1", "000000000000"), roles, access);
+        }, mock(DynamoDbTableAccess.class), new RegionResolver("us-east-1", "000000000000"), roles, access);
         JsonNode request = json("{\"TableName\":\"orders\"}");
 
         handler.handleAsRole("ImportTable", request, "eu-west-1", role);
@@ -263,7 +265,8 @@ class DynamoDbJsonHandlerTest {
         return new DynamoDbJsonHandler(call -> {
             calls.add(call);
             return new Reply(status, MAPPER.createObjectNode(), Map.of());
-        }, new RegionResolver("us-east-1", "000000000000"), roles, mock(DynamoDbCallerAccess.class));
+        }, mock(DynamoDbTableAccess.class), new RegionResolver("us-east-1", "000000000000"), roles,
+                mock(DynamoDbCallerAccess.class));
     }
 
     private static JsonNode json(String body) throws Exception {

@@ -465,11 +465,24 @@ public final class RequestResources {
      */
     public static Set<String> inItsAccounts(String operation, JsonNode body, String partition, String region,
                                             String accountId, StoredResourceArns stored) {
+        return accountsOf(inItsAccountArns(operation, body, partition, region, accountId, stored), accountId);
+    }
+
+    private static Set<String> accountsOf(List<String> arns, String accountId) {
+        Set<String> accounts = new LinkedHashSet<>();
+        for (String arn : arns) {
+            accounts.add(AwsArnUtils.isArn(arn) ? AwsArnUtils.parse(arn).accountId() : accountId);
+        }
+        return Set.copyOf(accounts);
+    }
+
+    private static List<String> inItsAccountArns(String operation, JsonNode body, String partition, String region,
+                                                 String accountId, StoredResourceArns stored) {
         RequestResourceMembers.Table table = RequestResourceMembers.table();
         List<RequestResourceMembers.Resource> resources = !readable(table, operation) ? null
                 : table.operations().get(operation);
         if (resources == null || body == null) {
-            return Set.of();
+            return List.of();
         }
         List<RequestResourceMembers.Resource> inItsAccount = resources.stream()
                 .filter(RequestResourceMembers.Resource::inItsAccount).toList();
@@ -482,18 +495,14 @@ public final class RequestResources {
             }
         });
         if (inItsAccount.isEmpty() && parts.isEmpty()) {
-            return Set.of();
+            return List.of();
         }
         Map<String, RequestResourceMembers.ArnFormat> formats = formats(table, operation);
         List<String> arns = new ArrayList<>(inItsAccount.isEmpty() ? List.of() : named(operation, inItsAccount,
                 formats, Map.of(), body, partition, region, accountId, stored));
         targets(operation, parts, formats, Map.of(), body, partition, region, accountId, stored)
                 .forEach(target -> arns.addAll(target.resources()));
-        Set<String> accounts = new LinkedHashSet<>();
-        for (String arn : arns) {
-            accounts.add(AwsArnUtils.isArn(arn) ? AwsArnUtils.parse(arn).accountId() : accountId);
-        }
-        return Set.copyOf(accounts);
+        return arns;
     }
 
     /**
@@ -504,14 +513,22 @@ public final class RequestResources {
      */
     public static String otherAccountActedIn(RegionResolver regionResolver, String operation, JsonNode body,
                                              String region, StoredResourceArns stored) {
+        return otherAccountActedIn(regionResolver, operation, body, region, stored, arn -> true);
+    }
+
+    /** As above, and null too where the other account does not hold each resource ({@code held}). */
+    public static String otherAccountActedIn(RegionResolver regionResolver, String operation, JsonNode body,
+                                             String region, StoredResourceArns stored, Predicate<String> held) {
         String caller = regionResolver.getAccountId();
-        Set<String> accounts = inItsAccounts(operation, body, regionResolver.partitionForRegion(region), region, caller,
+        List<String> arns = inItsAccountArns(operation, body, regionResolver.partitionForRegion(region), region, caller,
                 stored);
+        Set<String> accounts = accountsOf(arns, caller);
         if (accounts.size() != 1) {
             return null;
         }
         String account = accounts.iterator().next();
-        return account.equals(caller) || !AccountResolver.isAccountId(account) ? null : account;
+        return account.equals(caller) || !AccountResolver.isAccountId(account) || !arns.stream().allMatch(held)
+                ? null : account;
     }
 
     /**

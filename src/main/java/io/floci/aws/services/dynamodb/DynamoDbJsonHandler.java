@@ -10,6 +10,7 @@ import io.floci.aws.services.dynamodb.backend.DynamoDbOperations.Api;
 import io.floci.aws.services.dynamodb.backend.DynamoDbOperations.Call;
 import io.floci.aws.services.dynamodb.backend.DynamoDbOperations.Reply;
 import io.floci.aws.services.dynamodb.backend.DynamoDbOperations.Scope;
+import io.floci.aws.services.dynamodb.backend.DynamoDbTableAccess;
 import io.floci.aws.services.iam.CreatedServiceLinkedRoles;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
@@ -20,6 +21,7 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Predicate;
 
 /**
  * The public DynamoDB entry point used by the JSON and CBOR controllers, API Gateway AWS
@@ -44,14 +46,16 @@ public class DynamoDbJsonHandler {
             Set.of("DescribeTableReplicaAutoScaling", "UpdateTableReplicaAutoScaling");
 
     private final DynamoDbOperations operations;
+    private final DynamoDbTableAccess tables;
     private final RegionResolver regionResolver;
     private final CreatedServiceLinkedRoles createdRoles;
     private final DynamoDbCallerAccess callerAccess;
 
     @Inject
-    public DynamoDbJsonHandler(DynamoDbOperations operations, RegionResolver regionResolver,
+    public DynamoDbJsonHandler(DynamoDbOperations operations, DynamoDbTableAccess tables, RegionResolver regionResolver,
                                CreatedServiceLinkedRoles createdRoles, DynamoDbCallerAccess callerAccess) {
         this.operations = operations;
+        this.tables = tables;
         this.regionResolver = regionResolver;
         this.createdRoles = createdRoles;
         this.callerAccess = callerAccess;
@@ -93,7 +97,7 @@ public class DynamoDbJsonHandler {
     private Response handle(String action, JsonNode input, String region, boolean callers) throws Exception {
         JsonNode request = DynamoDbLoneSurrogates.replace(input);
         String inRegion = region != null ? region : regionResolver.getDefaultRegion();
-        String account = accountActedIn(regionResolver, operation(action), request, inRegion, null);
+        String account = accountActedIn(regionResolver, operation(action), request, inRegion, null, this::holdsTable);
         return account == null ? handleIn(action, request, inRegion, callers)
                 : RequestScopes.callAsChecked(account, inRegion, () -> handleIn(action, request, inRegion, callers));
     }
@@ -104,12 +108,19 @@ public class DynamoDbJsonHandler {
      * operation cross-account support ("If you only provide the table name parameter instead of a complete ARN, the API
      * operation will be performed on the table in the account to which the requestor belongs"): the operation acts in
      * that account. Null where it names the caller's alone, those of two accounts, which it refuses, or an account that
-     * is none; a table of another account is then refused, as for every other operation. {@code stored} resolves a
-     * resource named through a member, a stream through its {@code ShardIterator}.
+     * is none, or a resource the account does not hold ({@code held}); a table of another account is then refused, as
+     * for every other operation. {@code stored} resolves a resource named through a member, a stream through its
+     * {@code ShardIterator}.
      */
     static String accountActedIn(RegionResolver regionResolver, String operation, JsonNode request, String region,
-                                 DynamoDbStoredResourceArns stored) {
-        return RequestResources.otherAccountActedIn(regionResolver, operation, request, region, stored);
+                                 DynamoDbStoredResourceArns stored, Predicate<String> held) {
+        return RequestResources.otherAccountActedIn(regionResolver, operation, request, region, stored, held);
+    }
+
+    /** Whether the table {@code arn} names, or the table of the index it names, exists in its account. */
+    private boolean holdsTable(String arn) {
+        int index = arn.indexOf("/index/");
+        return tables.storedTable(index < 0 ? arn : arn.substring(0, index)).isPresent();
     }
 
     private Response handleIn(String action, JsonNode request, String region, boolean callers) throws Exception {

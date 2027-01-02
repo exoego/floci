@@ -17,8 +17,8 @@ final class DynamoDbHandlerFixture {
 
     static DynamoDbJsonHandler handler(DynamoDbService service, DynamoDbStreamService streams, RegionResolver regions) {
         NativeDynamoDbJsonHandler nativeHandler = new NativeDynamoDbJsonHandler(service, streams, null, MAPPER);
-        return new DynamoDbJsonHandler(
-                new NativeDynamoDbBackend(nativeHandler, null, null, service, streams, null, MAPPER),
-                regions, mock(CreatedServiceLinkedRoles.class), mock(DynamoDbCallerAccess.class));
+        NativeDynamoDbBackend backend =
+                new NativeDynamoDbBackend(nativeHandler, null, null, service, streams, null, MAPPER);
+        return new DynamoDbJsonHandler(backend, backend, regions, mock(CreatedServiceLinkedRoles.class), mock(DynamoDbCallerAccess.class));
     }
 }

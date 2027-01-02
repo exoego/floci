@@ -486,9 +486,9 @@ class DynamoDbNativeBackendTest {
 
         CreatedServiceLinkedRoles roles = mock(CreatedServiceLinkedRoles.class);
         DynamoDbCallerAccess access = mock(DynamoDbCallerAccess.class);
-        Response response = new DynamoDbJsonHandler(recording, resolver, roles, access).handle("GetItem", request,
+        Response response = new DynamoDbJsonHandler(recording, null, resolver, roles, access).handle("GetItem", request,
                 "ap-south-1");
-        new DynamoDbJsonHandler(recording, resolver, roles, access).handle("GetItem", request, null);
+        new DynamoDbJsonHandler(recording, null, resolver, roles, access).handle("GetItem", request, null);
         new DynamoDbStreamsJsonHandler(recording, resolver, null).handle("ListStreams", request, "ap-south-1");
 
         assertEquals(new Call(new Scope("111122223333", "ap-south-1"), Api.DYNAMODB, "GetItem", request),

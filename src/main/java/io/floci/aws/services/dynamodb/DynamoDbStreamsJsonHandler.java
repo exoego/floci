@@ -36,7 +36,7 @@ public class DynamoDbStreamsJsonHandler {
         DynamoDbRequestShapes.checkStreams(action, request);
         String inRegion = region != null ? region : regionResolver.getDefaultRegion();
         String account = DynamoDbJsonHandler.accountActedIn(regionResolver, DynamoDbJsonHandler.operation(action),
-                request, inRegion, stored);
+                request, inRegion, stored, arn -> true);
         return account == null ? handleIn(action, request, inRegion)
                 : RequestScopes.callAsChecked(account, inRegion, () -> handleIn(action, request, inRegion));
     }
