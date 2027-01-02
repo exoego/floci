@@ -468,7 +468,7 @@ public final class RequestResources {
         return accountsOf(inItsAccountArns(operation, body, partition, region, accountId, stored), accountId);
     }
 
-    private static Set<String> accountsOf(List<String> arns, String accountId) {
+    private static Set<String> accountsOf(Set<String> arns, String accountId) {
         Set<String> accounts = new LinkedHashSet<>();
         for (String arn : arns) {
             accounts.add(AwsArnUtils.isArn(arn) ? AwsArnUtils.parse(arn).accountId() : accountId);
@@ -476,13 +476,13 @@ public final class RequestResources {
         return Set.copyOf(accounts);
     }
 
-    private static List<String> inItsAccountArns(String operation, JsonNode body, String partition, String region,
-                                                 String accountId, StoredResourceArns stored) {
+    private static Set<String> inItsAccountArns(String operation, JsonNode body, String partition, String region,
+                                                String accountId, StoredResourceArns stored) {
         RequestResourceMembers.Table table = RequestResourceMembers.table();
         List<RequestResourceMembers.Resource> resources = !readable(table, operation) ? null
                 : table.operations().get(operation);
         if (resources == null || body == null) {
-            return List.of();
+            return Set.of();
         }
         List<RequestResourceMembers.Resource> inItsAccount = resources.stream()
                 .filter(RequestResourceMembers.Resource::inItsAccount).toList();
@@ -495,10 +495,10 @@ public final class RequestResources {
             }
         });
         if (inItsAccount.isEmpty() && parts.isEmpty()) {
-            return List.of();
+            return Set.of();
         }
         Map<String, RequestResourceMembers.ArnFormat> formats = formats(table, operation);
-        List<String> arns = new ArrayList<>(inItsAccount.isEmpty() ? List.of() : named(operation, inItsAccount,
+        Set<String> arns = new LinkedHashSet<>(inItsAccount.isEmpty() ? List.of() : named(operation, inItsAccount,
                 formats, Map.of(), body, partition, region, accountId, stored));
         targets(operation, parts, formats, Map.of(), body, partition, region, accountId, stored)
                 .forEach(target -> arns.addAll(target.resources()));
@@ -520,7 +520,7 @@ public final class RequestResources {
     public static String otherAccountActedIn(RegionResolver regionResolver, String operation, JsonNode body,
                                              String region, StoredResourceArns stored, Predicate<String> held) {
         String caller = regionResolver.getAccountId();
-        List<String> arns = inItsAccountArns(operation, body, regionResolver.partitionForRegion(region), region, caller,
+        Set<String> arns = inItsAccountArns(operation, body, regionResolver.partitionForRegion(region), region, caller,
                 stored);
         Set<String> accounts = accountsOf(arns, caller);
         if (accounts.size() != 1) {

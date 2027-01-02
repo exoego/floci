@@ -6,6 +6,7 @@ import io.floci.aws.core.common.RegionResolver;
 import io.floci.aws.services.dynamodb.backend.DynamoDbOperations.Call;
 import io.floci.aws.services.dynamodb.backend.DynamoDbOperations.Reply;
 import io.floci.aws.services.dynamodb.backend.DynamoDbTableAccess;
+import io.floci.aws.services.dynamodb.model.TableDefinition;
 import io.floci.aws.services.iam.CreatedServiceLinkedRoles;
 import org.junit.jupiter.api.Test;
 import org.mockito.InOrder;
@@ -47,6 +48,28 @@ class DynamoDbJsonHandlerTest {
         handler.handle("DescribeTable",
                 json("{\"TableName\":\"arn:aws:dynamodb:us-east-1:000000000000:table/orders\"}"), null);
         assertEquals(1, calls.size());
+    }
+
+    @Test
+    void aTableOfAnotherAccountNamedByManyItemsIsLookedUpOnce() throws Exception {
+        String held = "arn:aws:dynamodb:us-east-1:111111111111:table/orders";
+        String absent = "arn:aws:dynamodb:us-east-1:111111111111:table/absent";
+        DynamoDbTableAccess tables = mock(DynamoDbTableAccess.class);
+        when(tables.storedTable(held)).thenReturn(Optional.of(new TableDefinition()));
+        List<Call> calls = new ArrayList<>();
+        DynamoDbJsonHandler handler = new DynamoDbJsonHandler(call -> {
+            calls.add(call);
+            return new Reply(200, MAPPER.createObjectNode(), Map.of());
+        }, tables, new RegionResolver("us-east-1", "000000000000"), mock(CreatedServiceLinkedRoles.class),
+                mock(DynamoDbCallerAccess.class));
+        String get = "{\"Get\":{\"TableName\":\"%s\",\"Key\":{\"pk\":{\"S\":\"a\"}}}}";
+
+        handler.handle("TransactGetItems", json("{\"TransactItems\":[" + String.join(",", get.formatted(held),
+                get.formatted(held), get.formatted(absent)) + "]}"), null);
+
+        verify(tables, times(1)).storedTable(held);
+        verify(tables, times(1)).storedTable(absent);
+        assertEquals("000000000000", calls.getFirst().scope().accountId());
     }
 
     @Test
