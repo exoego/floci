@@ -626,14 +626,22 @@ class StepFunctionsDataTaskIamIntegrationTest {
         assertEquals("SUCCEEDED", allowed.jsonPath().getString("status"), allowed.asString());
     }
 
-    /** No table policy can grant it, so the role's own policy on that ARN is not enough. */
     @Test
-    void aTableArnOfAnotherAccountIsRefused() throws Exception {
-        String arn = "arn:aws:dynamodb:" + REGION + ":" + OTHER_ACCOUNT + ":table/" + table();
-        Map<String, Object> task = sdkTask("putItem", Map.of("TableName", arn, "Item", Map.of("pk", Map.of("S", "a"))));
+    void aTableOfAnotherAccountNeedsItsPolicyToo() throws Exception {
+        String table = table(OTHER_ACCOUNT, null);
+        String arn = tableArn(OTHER_ACCOUNT, table);
+        String role = role(STATES_TRUST, allow(arn, "dynamodb:PutItem"));
+        String machine = machine(sdkTask("putItem", Map.of("TableName", arn, "Item", Map.of("pk", Map.of("S", "a")))),
+                role);
 
-        assertFailed(terminal(start(machine(task, role(STATES_TRUST, allow(arn, "dynamodb:PutItem"))), "{}")),
-                "DynamoDb.DynamoDbException");
+        assertFailed(terminal(start(machine, "{}")), "DynamoDb.DynamoDbException");
+        dynamoDb(OTHER_ACCOUNT, "PutResourcePolicy", Map.of("ResourceArn", arn, "Policy", policy(List.of(Map.of(
+                "Effect", "Allow", "Principal", Map.of("AWS", role), "Action", "dynamodb:PutItem", "Resource", arn)))));
+        Response allowed = terminal(start(machine, "{}"));
+
+        assertEquals("SUCCEEDED", allowed.jsonPath().getString("status"), allowed.asString());
+        assertEquals("a", dynamoDb(OTHER_ACCOUNT, "GetItem", Map.of("TableName", table, "Key",
+                Map.of("pk", Map.of("S", "a")))).jsonPath().getString("Item.pk.S"));
     }
 
     @Test
@@ -648,13 +656,14 @@ class StepFunctionsDataTaskIamIntegrationTest {
     }
 
     @Test
-    void aTransactionWithNoItemsIsAnsweredByDynamoDb() throws Exception {
-        Map<String, Object> task = sdkTask("transactWriteItems", Map.of("TransactItems", "not-a-list"));
+    void aTransactionWithNoItemsIsCheckedOnEveryResource() throws Exception {
+        Map<String, Object> task = sdkTask("transactWriteItems", Map.of("TransactItems", List.of()));
 
-        Response completed = terminal(start(machine(task, role(STATES_TRUST, READ_ONLY)), "{}"));
+        Response refused = terminal(start(machine(task, role(STATES_TRUST, READ_ONLY)), "{}"));
 
-        assertEquals("FAILED", completed.jsonPath().getString("status"), completed.asString());
-        assertFalse(completed.jsonPath().getString("error").endsWith("AccessDeniedException"), completed.asString());
+        assertFailed(refused, "DynamoDb.DynamoDbException");
+        assertTrue(refused.jsonPath().getString("cause").contains("dynamodb:TransactWriteItems on resource: *"),
+                refused.asString());
     }
 
     @ParameterizedTest
@@ -975,8 +984,12 @@ class StepFunctionsDataTaskIamIntegrationTest {
         return table(null);
     }
 
-    /** A table encrypted as {@code sse}, an {@code SSESpecification}, gives it; DynamoDB's own key where null. */
     private String table(Map<String, Object> sse) {
+        return table(ACCOUNT, sse);
+    }
+
+    /** A table encrypted as {@code sse}, an {@code SSESpecification}, gives it; DynamoDB's own key where null. */
+    private String table(String account, Map<String, Object> sse) {
         String name = "sfn-iam-" + UUID.randomUUID();
         Map<String, Object> request = new LinkedHashMap<>(Map.of("TableName", name, "BillingMode", "PAY_PER_REQUEST",
                 "AttributeDefinitions", List.of(Map.of("AttributeName", "pk", "AttributeType", "S")),
@@ -984,8 +997,8 @@ class StepFunctionsDataTaskIamIntegrationTest {
         if (sse != null) {
             request.put("SSESpecification", sse);
         }
-        dynamoDb("CreateTable", request);
-        cleanup.register(() -> dynamoDb("DeleteTable", Map.of("TableName", name)));
+        dynamoDb(account, "CreateTable", request);
+        cleanup.register(() -> dynamoDb(account, "DeleteTable", Map.of("TableName", name)));
         return name;
     }
 
@@ -1017,7 +1030,11 @@ class StepFunctionsDataTaskIamIntegrationTest {
     }
 
     private static String tableArn(String table) {
-        return "arn:aws:dynamodb:" + REGION + ":" + ACCOUNT + ":table/" + table;
+        return tableArn(ACCOUNT, table);
+    }
+
+    private static String tableArn(String account, String table) {
+        return "arn:aws:dynamodb:" + REGION + ":" + account + ":table/" + table;
     }
 
     private void putItem(String table, String key) {
@@ -1043,7 +1060,11 @@ class StepFunctionsDataTaskIamIntegrationTest {
     }
 
     private Response dynamoDb(String action, Map<String, ?> input) {
-        Response response = sfn().json(ACCOUNT, "dynamodb", "DynamoDB_20120810." + action, "application/x-amz-json-1.0", input);
+        return dynamoDb(ACCOUNT, action, input);
+    }
+
+    private Response dynamoDb(String account, String action, Map<String, ?> input) {
+        Response response = sfn().json(account, "dynamodb", "DynamoDB_20120810." + action, "application/x-amz-json-1.0", input);
         response.then().statusCode(200);
         return response;
     }

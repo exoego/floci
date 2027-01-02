@@ -919,13 +919,11 @@ is a generated companion of the Data API's operations, from the guide's minimum 
 needs it too ([RDS Data](rds-data.md)). A `SecretArn` that is not a secret's ARN needs nothing more.
 
 A request whose member names nothing it can reach has only the role checks, and its service answers
-it: no `TableName` in an optimized task or no recognised item in a transaction, a transaction's table
-ARN that is malformed or in another Region, a DynamoDB `ResourceArn` or similar that is not an ARN, no
-`Bucket` or `Key`, an RDS Data `ResourceArn` that is not an ARN, or a Redshift Data request naming no
-target. An API a form does not serve keeps its existing answer: `dynamodb:query` is "Unsupported" whether
-or not enforcement is on, and `aws-sdk:redshiftdata` answers its own `ValidationException` for an operation
-it does not have. The other `aws-sdk:rdsdata` actions are authorized by RDS Data itself, see
-[AWS SDK task integrations](#aws-sdk-task-integrations).
+it: no `TableName` in an optimized DynamoDB task, no `Bucket` or `Key`, an RDS Data `ResourceArn` that is not an
+ARN, or a Redshift Data request naming no target. An API a form does not serve keeps its existing answer:
+`dynamodb:query` is "Unsupported" whether or not enforcement is on, and `aws-sdk:redshiftdata` answers its own
+`ValidationException` for an operation it does not have. The other `aws-sdk:rdsdata` actions are authorized by
+RDS Data itself, see [AWS SDK task integrations](#aws-sdk-task-integrations).
 
 The S3 bucket is resolved as a direct request resolves it. A bucket name is one namespace across
 partitions, so a task can reach a bucket of another partition, and the object's ARN is evaluated in the
@@ -933,8 +931,8 @@ bucket's partition, not the state machine's. A bucket policy takes part as it do
 request: it can grant `s3:PutObject` to a role of the bucket's account with no identity policy, and a
 Deny in it refuses a role its identity policy allows. Another account's bucket is `S3.NoSuchBucket` to
 an allowed role unless `floci.services.s3.global-bucket-namespace` is on, and with it on both the
-role's policy and the bucket's have to allow. A DynamoDB table named by an ARN of another account is
-refused, since no table policy can grant it here.
+role's policy and the bucket's have to allow. A DynamoDB table that an `aws-sdk:dynamodb` task names by an ARN of
+another account also needs both the role's policy and the table's. An optimized DynamoDB task is refused such a table.
 
 Where the table names `<prefix>.AccessDeniedException`, it is Floci's reading and has not been verified against
 AWS. A DynamoDB task's policies see the keys a direct request gives: `dynamodb:LeadingKeys` by the

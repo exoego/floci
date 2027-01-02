@@ -7,10 +7,12 @@ import io.floci.aws.core.resource.SupportedResourceType;
 import io.floci.aws.services.dynamodb.backend.DynamoDbItemAccess;
 import io.floci.aws.services.dynamodb.backend.DynamoDbOperations.Scope;
 import io.floci.aws.services.dynamodb.backend.DynamoDbTableAccess;
+import io.floci.aws.services.dynamodb.model.TableDefinition;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 
 /**
@@ -43,6 +45,20 @@ public class DynamoDbFacade implements ResourceProvider {
 
     public DynamoDbTableAccess tables() {
         return tables;
+    }
+
+    /**
+     * The table a request of {@code caller} names: its own by name, or that of the account in an ARN. Empty where the
+     * caller has none. Another account's that does not exist is refused, as DynamoDB refuses it before the caller's
+     * own policies.
+     */
+    public Optional<TableDefinition> requestedTable(Scope caller, String tableName) {
+        String owner = DynamoDbTableNames.accountNamed(tableName, caller.accountId());
+        Optional<TableDefinition> table = tables.findTable(new Scope(owner, caller.region()), tableName);
+        if (table.isEmpty() && !owner.equals(caller.accountId())) {
+            throw DynamoDbTableNames.callerNotAuthorized();
+        }
+        return table;
     }
 
     @Override

@@ -207,6 +207,12 @@ public final class DynamoDbTableNames {
         }
     }
 
+    /** The account of the table ARN {@code input}; {@code callerAccount} for a name or an ARN of no account. */
+    static String accountNamed(String input, String callerAccount) {
+        String account = accountOf(input, callerAccount);
+        return ACCOUNT_PATTERN.matcher(account).matches() ? account : callerAccount;
+    }
+
     public static boolean namesAnotherAccount(String input, String callerAccount) {
         return isAnotherAccount(accountOf(input, callerAccount), callerAccount);
     }

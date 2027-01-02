@@ -4056,13 +4056,13 @@ public class IamConditionContextResolver {
         return describeTable(tableName, RegionResolver.regionOrDefault(requestContext.getRegion(), config.defaultRegion()));
     }
 
-    /** The table of {@code tableName} in {@code region} of the request's account; null for none. */
+    /** The table a request of the request's account names by {@code tableName} in {@code region}; null for none. */
     private TableDefinition describeTable(String tableName, String region) {
         if (tableName == null || !dynamoDbFacade.isResolvable()) {
             return null;
         }
         DynamoDbFacade dynamoDb = dynamoDbFacade.get();
-        return dynamoDb.tables().findTable(dynamoDb.scope(region), tableName).orElse(null);
+        return dynamoDb.requestedTable(dynamoDb.scope(region), tableName).orElse(null);
     }
 
     /**
@@ -4073,6 +4073,6 @@ public class IamConditionContextResolver {
         if (tableName == null || !dynamoDbFacade.isResolvable()) {
             return null;
         }
-        return dynamoDbFacade.get().tables().findTable(new Scope(accountId, region), tableName).orElse(null);
+        return dynamoDbFacade.get().requestedTable(new Scope(accountId, region), tableName).orElse(null);
     }
 }
