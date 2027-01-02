@@ -135,7 +135,6 @@ class DynamoDbTagResourcePartitionIntegrationTest {
     @ParameterizedTest
     @ValueSource(strings = {
             "arn:aws:sqs:us-east-1:000000000000:table/Some",
-            "arn:aws:dynamodb:us-east-1:0:table/Some",
             "arn:aws:dynamodb:us-east-1:000000000000:stream/Some",
             "arn:notaws:dynamodb:us-east-1:000000000000:table/Some",
             "not-an-arn"})

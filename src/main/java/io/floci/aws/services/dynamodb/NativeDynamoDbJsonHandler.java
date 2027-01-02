@@ -4104,8 +4104,14 @@ public class NativeDynamoDbJsonHandler {
         return arn != null && DYNAMODB_TABLE_ARN_PATTERN.matcher(arn).matches();
     }
 
-    private Response handleTagResource(JsonNode request, String region) {
+    private String taggedResourceArn(JsonNode request) {
         String resourceArn = JsonNodes.asText(request.path("ResourceArn"));
+        dynamoDbService.requireTableCallAccount(resourceArn);
+        return resourceArn;
+    }
+
+    private Response handleTagResource(JsonNode request, String region) {
+        String resourceArn = taggedResourceArn(request);
         if (!isValidDynamoDbTableArn(resourceArn)) {
             throw new AwsException("ValidationException",
                     "Invalid ResourceArn: " + resourceArn, 400);
@@ -4116,14 +4122,14 @@ public class NativeDynamoDbJsonHandler {
     }
 
     private Response handleUntagResource(JsonNode request, String region) {
-        String resourceArn = JsonNodes.asText(request.path("ResourceArn"));
+        String resourceArn = taggedResourceArn(request);
         List<String> tagKeys = DynamoDbTags.requireUntagResourceKeys(request.path("TagKeys"));
         dynamoDbService.untagResource(resourceArn, tagKeys, region);
         return Response.ok(objectMapper.createObjectNode()).build();
     }
 
     private Response handleListTagsOfResource(JsonNode request, String region) {
-        String resourceArn = JsonNodes.asText(request.path("ResourceArn"));
+        String resourceArn = taggedResourceArn(request);
         Map<String, String> tags;
         try {
             tags = dynamoDbService.listTagsOfResource(resourceArn, region);

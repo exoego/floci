@@ -618,6 +618,21 @@ class DynamoDbTableArnIntegrationTest {
     }
 
     @Test
+    void tagCallsRefuseAnotherAccountAheadOfEveryOtherCheck() {
+        for (String arn : List.of(
+                "arn:aws:dynamodb:us-east-1:111111111111:table/absent",
+                "arn:aws:dynamodb:us-east-1:111111111111:table/absent/index/all",
+                "arn:aws:dynamodb:us-west-1:111111111111:dummy/absent",
+                "arn:aws:s3:us-east-1:111111111111:table/absent",
+                "arn:aws:dynamodb:us-east-1:12345:table/absent",
+                "arn:aws:dynamodb:us-east-1::table/absent")) {
+            for (String action : List.of("TagResource", "UntagResource", "ListTagsOfResource")) {
+                denied(action, "{\"ResourceArn\": \"" + arn + "\"}");
+            }
+        }
+    }
+
+    @Test
     void dataPlaneCallsRefuseAnotherAccountAtTheTableLookup() {
         String tableName = tableName("data-other-account");
         String other = createTable(tableName).replace(":000000000000:", ":111111111111:");
