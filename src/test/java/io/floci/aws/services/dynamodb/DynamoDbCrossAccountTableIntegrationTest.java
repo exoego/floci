@@ -6,6 +6,7 @@ import io.restassured.response.ValidatableResponse;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
+import java.util.List;
 import java.util.UUID;
 
 import static io.floci.aws.testing.DynamoDbRequests.CONTENT_TYPE;
@@ -28,7 +29,7 @@ class DynamoDbCrossAccountTableIntegrationTest {
 
     private static final String OWNER = "111111111111";
     private static final String OWNER_AUTH = "AWS4-HMAC-SHA256 Credential=" + OWNER
-            + "/20260215/us-east-1/dynamodb/aws4_request, SignedHeaders=host, Signature=abc";
+            + "/20260215/%s/dynamodb/aws4_request, SignedHeaders=host, Signature=abc";
 
     @BeforeAll
     static void configureRestAssured() {
@@ -167,8 +168,29 @@ class DynamoDbCrossAccountTableIntegrationTest {
             .body("__type", equalTo("AccessDeniedException"));
     }
 
+    @Test
+    void aTableOfAnotherRegionIsRefusedWhereTheAccountHasOneOfThatNameInBoth() {
+        String name = tableName("regions");
+        createOwnersTable(name);
+        String elsewhere = createOwnersTable(name, "us-west-2");
+
+        for (String call : List.of("DescribeTable|TableName|", "TagResource|ResourceArn|"
+                + ", \"Tags\": [{\"Key\": \"team\", \"Value\": \"a\"}]", "UntagResource|ResourceArn|"
+                + ", \"TagKeys\": [\"team\"]", "ListTagsOfResource|ResourceArn|")) {
+            String[] parts = call.split("\\|", 3);
+            ddb(parts[0], "{\"" + parts[1] + "\": \"" + elsewhere + "\"" + parts[2] + "}")
+                .statusCode(400)
+                .body("__type", equalTo("AccessDeniedException"))
+                .body("message", equalTo("Access is denied"));
+        }
+    }
+
     private static String createOwnersTable(String name) {
-        return asOwner("CreateTable", """
+        return createOwnersTable(name, "us-east-1");
+    }
+
+    private static String createOwnersTable(String name, String region) {
+        return asOwner(region, "CreateTable", """
                 {
                     "TableName": "%s",
                     "KeySchema": [{"AttributeName": "pk", "KeyType": "HASH"}],
@@ -181,9 +203,13 @@ class DynamoDbCrossAccountTableIntegrationTest {
     }
 
     private static ValidatableResponse asOwner(String action, String body) {
+        return asOwner("us-east-1", action, body);
+    }
+
+    private static ValidatableResponse asOwner(String region, String action, String body) {
         return given()
             .header("X-Amz-Target", "DynamoDB_20120810." + action)
-            .header("Authorization", OWNER_AUTH)
+            .header("Authorization", OWNER_AUTH.formatted(region))
             .contentType(CONTENT_TYPE)
             .body(body)
         .when()

@@ -1,5 +1,6 @@
 package io.floci.aws.services.dynamodb;
 
+import io.floci.aws.core.common.AwsArnUtils;
 import io.floci.aws.core.common.AwsException;
 import io.floci.aws.core.common.JsonNodes;
 import io.floci.aws.core.common.RegionResolver;
@@ -97,7 +98,8 @@ public class DynamoDbJsonHandler {
     private Response handle(String action, JsonNode input, String region, boolean callers) throws Exception {
         JsonNode request = DynamoDbLoneSurrogates.replace(input);
         String inRegion = region != null ? region : regionResolver.getDefaultRegion();
-        String account = accountActedIn(regionResolver, operation(action), request, inRegion, null, this::holdsTable);
+        String account = accountActedIn(regionResolver, operation(action), request, inRegion, null,
+                arn -> holdsTable(arn, inRegion));
         return account == null ? handleIn(action, request, inRegion, callers)
                 : RequestScopes.callAsChecked(account, inRegion, () -> handleIn(action, request, inRegion, callers));
     }
@@ -117,10 +119,11 @@ public class DynamoDbJsonHandler {
         return RequestResources.otherAccountActedIn(regionResolver, operation, request, region, stored, held);
     }
 
-    /** Whether the table {@code arn} names, or the table of the index it names, exists in its account. */
-    private boolean holdsTable(String arn) {
+    /** Whether the table {@code arn} names, or the table of the index it names, exists in its account in {@code region}. */
+    private boolean holdsTable(String arn, String region) {
         int index = arn.indexOf("/index/");
-        return tables.storedTable(index < 0 ? arn : arn.substring(0, index)).isPresent();
+        return region.equals(AwsArnUtils.parse(arn).region())
+                && tables.storedTable(index < 0 ? arn : arn.substring(0, index)).isPresent();
     }
 
     private Response handleIn(String action, JsonNode request, String region, boolean callers) throws Exception {
