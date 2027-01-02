@@ -651,20 +651,16 @@ class DynamoDbTableArnIntegrationTest {
                 "Scan|");
         for (String call : calls) {
             String[] parts = call.split("\\|", 2);
-            ddb(parts[0], "{\"TableName\": \"" + other + "\"" + parts[1] + "}")
-                .statusCode(400)
-                .body("__type", equalTo("AccessDeniedException"))
-                .body("message", equalTo("The caller is not authorized to access the specified resource."));
+            txAnswers(parts[0], "{\"TableName\": \"" + other + "\"" + parts[1] + "}", "AccessDeniedException",
+                    equalTo("The caller is not authorized to access the specified resource."));
         }
         String item = "{\"TableName\": \"" + other + "\", \"%s\": {\"pk\": {\"S\": \"a\"}}}";
         for (String[] call : List.of(
                 new String[] {"BatchGetItem", "{\"RequestItems\": {\"" + other + "\": {\"Keys\": [{\"pk\": {\"S\": \"a\"}}]}}}"},
                 new String[] {"TransactWriteItems", "{\"TransactItems\": [{\"Put\": " + item.formatted("Item") + "}]}"},
                 new String[] {"TransactGetItems", "{\"TransactItems\": [{\"Get\": " + item.formatted("Key") + "}]}"})) {
-            ddb(call[0], call[1])
-                .statusCode(400)
-                .body("__type", equalTo("AccessDeniedException"))
-                .body("message", equalTo("The caller is not authorized to access the specified resource."));
+            txAnswers(call[0], call[1], "AccessDeniedException",
+                    equalTo("The caller is not authorized to access the specified resource."));
         }
         ddb("Scan", """
                 {"TableName": "%s", "Select": "COUNT"}
